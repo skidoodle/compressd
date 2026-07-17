@@ -21,6 +21,7 @@ type Config struct {
 	Extension bool
 	CacheDir  string
 	Verbose   bool
+	Silent    bool
 	TargetDir string
 }
 
@@ -32,6 +33,7 @@ func parseFlags() (*Config, error) {
 	var eFlag, extensionFlag bool
 	var cFlag, cacheFlag string
 	var vFlag, verboseFlag bool
+	var sFlag, silentFlag bool
 	var versionFlag bool
 
 	fs := flag.NewFlagSet("compressd", flag.ContinueOnError)
@@ -43,6 +45,7 @@ func parseFlags() (*Config, error) {
 		fmt.Fprintf(os.Stderr, "  -e, --extension       Rename the file extension to match the output format\n")
 		fmt.Fprintf(os.Stderr, "  -c, --cache <path>    Where to store the persistent cache index\n")
 		fmt.Fprintf(os.Stderr, "  -v, --verbose         Enable detailed logging\n")
+		fmt.Fprintf(os.Stderr, "  -s, --silent          Suppress progress bar and non-essential output (for cron/logging)\n")
 		fmt.Fprintf(os.Stderr, "      --version         Print version information\n")
 	}
 
@@ -58,6 +61,8 @@ func parseFlags() (*Config, error) {
 	fs.StringVar(&cacheFlag, "cache", "", "")
 	fs.BoolVar(&vFlag, "v", false, "")
 	fs.BoolVar(&verboseFlag, "verbose", false, "")
+	fs.BoolVar(&sFlag, "s", false, "")
+	fs.BoolVar(&silentFlag, "silent", false, "")
 	fs.BoolVar(&versionFlag, "version", false, "")
 
 	if len(os.Args) == 1 {
@@ -131,7 +136,9 @@ func parseFlags() (*Config, error) {
 	cfg.CacheDir = absCache
 
 	cfg.Verbose = vFlag || verboseFlag
+	cfg.Silent = sFlag || silentFlag
 	logger.Verbose = cfg.Verbose
+	logger.Silent = cfg.Silent
 
 	// The last argument must be the target directory.
 	args := fs.Args()

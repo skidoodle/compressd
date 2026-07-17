@@ -40,13 +40,14 @@ type Pipeline struct {
 	store           *cache.Store
 	closeOnce       sync.Once
 	totalFiles      int64
-	processed       int64
+	processed       atomic.Int64
 	activeMu        sync.Mutex
 	activeFile      string
-	errors          int64
+	errors          atomic.Int64
+	silent          bool
 }
 
-func NewPipeline(workers int, format string, quality int, renameExtension bool, store *cache.Store, totalFiles int64) *Pipeline {
+func NewPipeline(workers int, format string, quality int, renameExtension bool, store *cache.Store, totalFiles int64, silent bool) *Pipeline {
 	return &Pipeline{
 		workers:         workers,
 		queue:           make(chan Job, workers*2),
@@ -56,6 +57,7 @@ func NewPipeline(workers int, format string, quality int, renameExtension bool, 
 		renameExtension: renameExtension,
 		store:           store,
 		totalFiles:      totalFiles,
+		silent:          silent,
 	}
 }
 
@@ -90,10 +92,18 @@ func (p *Pipeline) Close() {
 		close(p.updateCh)
 		p.batchWg.Wait()
 
-		// Clear the status line before exiting.
-		p.activeMu.Lock()
-		fmt.Fprintf(os.Stderr, "\r\x1b[2K\r")
-		p.activeMu.Unlock()
+		processed := p.processed.Load()
+		errs := p.errors.Load()
+
+		if p.silent {
+			// In silent mode, print a single summary line instead of clearing a progress bar.
+			fmt.Fprintf(os.Stderr, "compressd: done: %d/%d processed, %d errors\n", processed, p.totalFiles, errs)
+		} else {
+			// Clear the status line before exiting.
+			p.activeMu.Lock()
+			fmt.Fprintf(os.Stderr, "\r\x1b[2K\r")
+			p.activeMu.Unlock()
+		}
 	})
 }
 
@@ -113,6 +123,9 @@ func (p *Pipeline) worker(ctx context.Context) {
 }
 
 func (p *Pipeline) drawProgress() {
+	if p.silent {
+		return
+	}
 	p.activeMu.Lock()
 	defer p.activeMu.Unlock()
 	p.drawProgressLocked()
@@ -121,7 +134,7 @@ func (p *Pipeline) drawProgress() {
 // drawProgressLocked renders the progress bar to stderr.
 // Requires activeMu to be held.
 func (p *Pipeline) drawProgressLocked() {
-	processed := atomic.LoadInt64(&p.processed)
+	processed := p.processed.Load()
 	total := p.totalFiles
 
 	var pct float64
@@ -139,7 +152,7 @@ func (p *Pipeline) drawProgressLocked() {
 	}
 
 	bar := make([]byte, barWidth)
-	for i := 0; i < barWidth; i++ {
+	for i := range barWidth {
 		if i < completedWidth {
 			bar[i] = '='
 		} else {
@@ -152,7 +165,7 @@ func (p *Pipeline) drawProgressLocked() {
 		active = active[:9] + "..."
 	}
 
-	errs := atomic.LoadInt64(&p.errors)
+	errs := p.errors.Load()
 
 	status := fmt.Sprintf("\rcompressd: [%s] %.1f%% (%d/%d) | J:%d | E:%d | F:%s\x1b[K",
 		string(bar), pct, processed, total, p.workers, errs, active)
@@ -166,7 +179,12 @@ func (p *Pipeline) printCompleted(path string) {
 
 // logError prints a formatted error and then redraws the progress bar.
 func (p *Pipeline) logError(path string, err error) {
-	atomic.AddInt64(&p.errors, 1)
+	p.errors.Add(1)
+
+	if p.silent {
+		logger.LogErr(path, stripErrorStack(err))
+		return
+	}
 
 	p.activeMu.Lock()
 	defer p.activeMu.Unlock()
@@ -178,7 +196,12 @@ func (p *Pipeline) logError(path string, err error) {
 }
 
 func (p *Pipeline) logWarning(path string, msg string) {
-	atomic.AddInt64(&p.errors, 1)
+	p.errors.Add(1)
+
+	if p.silent {
+		logger.LogWarn(path, msg)
+		return
+	}
 
 	p.activeMu.Lock()
 	defer p.activeMu.Unlock()
@@ -206,7 +229,7 @@ func (p *Pipeline) executeWithRecovery(job Job) {
 		if r := recover(); r != nil {
 			p.logError(job.Path, fmt.Errorf("recovered from critical runtime panic: %v", r))
 		}
-		atomic.AddInt64(&p.processed, 1)
+		p.processed.Add(1)
 		p.drawProgress()
 	}()
 

@@ -8,16 +8,18 @@ import (
 
 var (
 	Verbose bool
+	Silent  bool
 	mu      sync.Mutex
 )
 
 // LogInfo prints an informational message if Verbose is enabled.
 func LogInfo(path, msg string) {
-	if Verbose {
-		mu.Lock()
-		defer mu.Unlock()
-		fmt.Fprintf(os.Stderr, "compressd: info: %s%s\n", formatPath(path), msg)
+	if Silent || !Verbose {
+		return
 	}
+	mu.Lock()
+	defer mu.Unlock()
+	fmt.Fprintf(os.Stderr, "compressd: info: %s%s\n", formatPath(path), msg)
 }
 
 // LogInfof prints a formatted informational message if Verbose is enabled.
@@ -30,6 +32,9 @@ func LogInfof(format string, args ...any) {
 
 // LogWarn prints a warning message.
 func LogWarn(path, msg string) {
+	if Silent {
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	fmt.Fprintf(os.Stderr, "compressd: warning: %s%s\n", formatPath(path), msg)

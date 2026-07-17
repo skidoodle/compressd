@@ -45,4 +45,5 @@ OPTIONS:
   -e, --extension       Rename the file extension to match the output format
   -c, --cache <path>    Where to store the persistent cache index
   -v, --verbose         Enable detailed logging
+  -s, --silent          Suppress progress bar and non-essential output (for cron/logging)
       --version         Print version information
