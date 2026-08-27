@@ -42,6 +42,7 @@ OPTIONS:
   -j, --jobs <int>      Number of parallel processing tasks (default: 12)
   -f, --format <str>    Output format: webp or avif (default: "webp")
   -q, --quality <int>   Image quality [1-100] (default: 75)
+  -r, --resize <name>   Downscale so the longest edge fits a preset: small (1280), medium (1920), large (2560), xlarge (3840)
   -e, --extension       Rename the file extension to match the output format
   -c, --cache <path>    Where to store the persistent cache index
   -v, --verbose         Enable detailed logging

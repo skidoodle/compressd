@@ -8,16 +8,26 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/skidoodle/compressd/logger"
 )
+
+// sizePresets maps friendly names to a maximum longest-edge pixel value.
+var sizePresets = map[string]int{
+	"small":  1280,
+	"medium": 1920,
+	"large":  2560,
+	"xlarge": 3840,
+}
 
 // Config stores our command-line settings.
 type Config struct {
 	Jobs      int
 	Format    string
 	Quality   int
+	MaxEdge   int
 	Extension bool
 	CacheDir  string
 	Verbose   bool
@@ -30,6 +40,7 @@ func parseFlags() (*Config, error) {
 	var jFlag, jobsFlag int
 	var fFlag, formatFlag string
 	var qFlag, qualityFlag int
+	var rFlag, resizeFlag string
 	var eFlag, extensionFlag bool
 	var cFlag, cacheFlag string
 	var vFlag, verboseFlag bool
@@ -39,14 +50,15 @@ func parseFlags() (*Config, error) {
 	fs := flag.NewFlagSet("compressd", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: compressd [OPTIONS] <TARGET_DIRECTORY>\n\nOPTIONS:\n")
-		fmt.Fprintf(os.Stderr, "  -j, --jobs <int>      Number of parallel processing tasks (default: %d)\n", runtime.NumCPU())
-		fmt.Fprintf(os.Stderr, "  -f, --format <str>    Output format: webp or avif (default: \"webp\")\n")
-		fmt.Fprintf(os.Stderr, "  -q, --quality <int>   Image quality [1-100] (default: 75)\n")
-		fmt.Fprintf(os.Stderr, "  -e, --extension       Rename the file extension to match the output format\n")
-		fmt.Fprintf(os.Stderr, "  -c, --cache <path>    Where to store the persistent cache index\n")
-		fmt.Fprintf(os.Stderr, "  -v, --verbose         Enable detailed logging\n")
-		fmt.Fprintf(os.Stderr, "  -s, --silent          Suppress progress bar and non-essential output (for cron/logging)\n")
-		fmt.Fprintf(os.Stderr, "      --version         Print version information\n")
+		fmt.Fprintf(os.Stderr, "  -j, --jobs <int>       Number of parallel processing tasks (default: %d)\n", runtime.NumCPU())
+		fmt.Fprintf(os.Stderr, "  -f, --format <str>     Output format: webp or avif (default: \"webp\")\n")
+		fmt.Fprintf(os.Stderr, "  -q, --quality <int>    Image quality [1-100] (default: 75)\n")
+		fmt.Fprintf(os.Stderr, "  -r, --resize <preset>  Max edge preset: small (1280), medium (1920), large (2560), xlarge (3840)\n")
+		fmt.Fprintf(os.Stderr, "  -e, --extension        Rename the file extension to match the output format\n")
+		fmt.Fprintf(os.Stderr, "  -c, --cache <path>     Where to store the persistent cache index\n")
+		fmt.Fprintf(os.Stderr, "  -v, --verbose          Enable detailed logging\n")
+		fmt.Fprintf(os.Stderr, "  -s, --silent           Suppress progress bar and non-essential output (for cron/logging)\n")
+		fmt.Fprintf(os.Stderr, "      --version          Print version information\n")
 	}
 
 	fs.IntVar(&jFlag, "j", 0, "")
@@ -55,6 +67,8 @@ func parseFlags() (*Config, error) {
 	fs.StringVar(&formatFlag, "format", "webp", "")
 	fs.IntVar(&qFlag, "q", 75, "")
 	fs.IntVar(&qualityFlag, "quality", 75, "")
+	fs.StringVar(&rFlag, "r", "", "")
+	fs.StringVar(&resizeFlag, "resize", "", "")
 	fs.BoolVar(&eFlag, "e", false, "")
 	fs.BoolVar(&extensionFlag, "extension", false, "")
 	fs.StringVar(&cFlag, "c", "", "")
@@ -114,6 +128,22 @@ func parseFlags() (*Config, error) {
 	}
 
 	cfg.Extension = eFlag || extensionFlag
+
+	// Resolve the resize preset into a maximum longest-edge pixel value.
+	// An empty value disables resizing entirely.
+	var rawResize string
+	if rFlag != "" {
+		rawResize = rFlag
+	} else {
+		rawResize = resizeFlag
+	}
+	if rawResize != "" {
+		px, ok := sizePresets[strings.ToLower(rawResize)]
+		if !ok {
+			return nil, fmt.Errorf("invalid size: %s (must be small, medium, large or xlarge)", rawResize)
+		}
+		cfg.MaxEdge = px
+	}
 
 	// Set up the cache directory. Defaults to ~/.cache/compressd if not provided.
 	var rawCache string

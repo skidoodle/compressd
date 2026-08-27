@@ -71,7 +71,7 @@ func main() {
 	})
 
 	// Set up the processing pipeline.
-	p := pipeline.NewPipeline(cfg.Jobs, cfg.Format, cfg.Quality, cfg.Extension, store, totalFiles, cfg.Silent)
+	p := pipeline.NewPipeline(cfg.Jobs, cfg.Format, cfg.Quality, cfg.MaxEdge, cfg.Extension, store, totalFiles, cfg.Silent)
 	p.Start(ctx, store)
 	defer p.Close()
 

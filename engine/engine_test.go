@@ -1,16 +1,41 @@
 package engine
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/davidbyttow/govips/v2/vips"
 )
 
-func TestProcessImage(t *testing.T) {
-	if err := Init(false); err != nil {
-		t.Fatalf("failed to initialize engine: %v", err)
+// libvips cannot be stopped and restarted within one process,
+// so both tests share a single engine lifetime.
+var vipsReady bool
+
+func ensureEngine(t *testing.T) {
+	t.Helper()
+	if !vipsReady {
+		if err := Init(false); err != nil {
+			t.Fatalf("failed to initialize engine: %v", err)
+		}
+		vipsReady = true
 	}
-	defer Shutdown()
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if vipsReady {
+		Shutdown()
+	}
+	os.Exit(code)
+}
+
+func TestProcessImage(t *testing.T) {
+	ensureEngine(t)
 
 	// 1x1 pixel transparent GIF
 	gifData := []byte{
@@ -30,7 +55,7 @@ func TestProcessImage(t *testing.T) {
 
 	// Test WebP conversion.
 	webpFile := filepath.Join(tempDir, "test.webp")
-	if err := ProcessImage(tempFile, webpFile, "webp", 75); err != nil {
+	if err := ProcessImage(tempFile, webpFile, "webp", 75, 0); err != nil {
 		t.Fatalf("ProcessImage webp failed: %v", err)
 	}
 
@@ -51,7 +76,7 @@ func TestProcessImage(t *testing.T) {
 		}
 
 		avifFile := filepath.Join(tempDir, "test2.avif")
-		if err := ProcessImage(tempFile2, avifFile, "avif", 75); err != nil {
+		if err := ProcessImage(tempFile2, avifFile, "avif", 75, 0); err != nil {
 			t.Fatalf("ProcessImage avif failed: %v", err)
 		}
 
@@ -65,4 +90,82 @@ func TestProcessImage(t *testing.T) {
 	} else {
 		t.Log("Skipping AVIF test because it is not supported in this build")
 	}
+}
+
+func TestProcessImageResize(t *testing.T) {
+	ensureEngine(t)
+
+	// Build a 200x100 PNG.
+	src := image.NewRGBA(image.Rect(0, 0, 200, 100))
+	for y := range 100 {
+		for x := range 200 {
+			src.Set(x, y, color.RGBA{R: uint8(x), G: uint8(y), B: 128, A: 255})
+		}
+	}
+
+	tempDir := t.TempDir()
+	srcFile := filepath.Join(tempDir, "big.png")
+	f, err := os.Create(srcFile)
+	if err != nil {
+		t.Fatalf("failed to create test PNG: %v", err)
+	}
+	if err := png.Encode(f, src); err != nil {
+		f.Close()
+		t.Fatalf("failed to encode test PNG: %v", err)
+	}
+	f.Close()
+
+	tempFile3 := filepath.Join(tempDir, "small.png")
+	if err := os.WriteFile(tempFile3, mustPNG(t, image.NewRGBA(image.Rect(0, 0, 10, 4))), 0644); err != nil {
+		t.Fatalf("failed to write small test PNG: %v", err)
+	}
+
+	outBig := filepath.Join(tempDir, "big.webp")
+	if err := ProcessImage(srcFile, outBig, "webp", 75, 100); err != nil {
+		t.Fatalf("ProcessImage with maxEdge failed: %v", err)
+	}
+
+	w, h, err := loadDimensions(outBig)
+	if err != nil {
+		t.Fatalf("failed to inspect resized output: %v", err)
+	}
+	if w != 100 || h != 50 {
+		t.Errorf("expected downscaled dimensions 100x50, got %dx%d", w, h)
+	}
+
+	// Downscale only: an image already smaller than the preset passes through.
+	outSmall := filepath.Join(tempDir, "small.webp")
+	if err := ProcessImage(tempFile3, outSmall, "webp", 75, 1280); err != nil {
+		t.Fatalf("ProcessImage passthrough failed: %v", err)
+	}
+
+	w, h, err = loadDimensions(outSmall)
+	if err != nil {
+		t.Fatalf("failed to inspect passthrough output: %v", err)
+	}
+	if w != 10 || h != 4 {
+		t.Errorf("expected untouched dimensions 10x4, got %dx%d", w, h)
+	}
+}
+
+func mustPNG(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("failed to encode PNG: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func loadDimensions(path string) (int, int, error) {
+	buf, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, err
+	}
+	img, err := vips.NewImageFromBuffer(buf)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer img.Close()
+	return img.Width(), img.Height(), nil
 }

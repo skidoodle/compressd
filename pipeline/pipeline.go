@@ -36,6 +36,7 @@ type Pipeline struct {
 	batchWg         sync.WaitGroup
 	format          string
 	quality         int
+	maxEdge         int
 	renameExtension bool
 	store           *cache.Store
 	closeOnce       sync.Once
@@ -47,13 +48,14 @@ type Pipeline struct {
 	silent          bool
 }
 
-func NewPipeline(workers int, format string, quality int, renameExtension bool, store *cache.Store, totalFiles int64, silent bool) *Pipeline {
+func NewPipeline(workers int, format string, quality int, maxEdge int, renameExtension bool, store *cache.Store, totalFiles int64, silent bool) *Pipeline {
 	return &Pipeline{
 		workers:         workers,
 		queue:           make(chan Job, workers*2),
 		updateCh:        make(chan Update, workers*4),
 		format:          format,
 		quality:         quality,
+		maxEdge:         maxEdge,
 		renameExtension: renameExtension,
 		store:           store,
 		totalFiles:      totalFiles,
@@ -261,7 +263,7 @@ func (p *Pipeline) executeWithRecovery(job Job) {
 	}
 
 	// Process the image.
-	if err := engine.ProcessImage(job.Path, targetPath, p.format, p.quality); err != nil {
+	if err := engine.ProcessImage(job.Path, targetPath, p.format, p.quality, p.maxEdge); err != nil {
 		p.logError(job.Path, err)
 		return
 	}

@@ -10,9 +10,11 @@ import (
 	"github.com/skidoodle/compressd/logger"
 )
 
-// ProcessImage loads, encodes, and saves the image to the target path.
+// ProcessImage loads, resizes, encodes, and saves the image to the target path.
 // It uses a temporary file and renames it at the end to ensure the update is atomic.
-func ProcessImage(srcPath string, targetPath string, format string, quality int) error {
+// If maxEdge is greater than zero, the image is downscaled (never upscaled) so
+// that its longest edge fits within maxEdge pixels.
+func ProcessImage(srcPath string, targetPath string, format string, quality int, maxEdge int) error {
 	fi, err := os.Stat(srcPath)
 	if err != nil {
 		return fmt.Errorf("failed to stat source file: %w", err)
@@ -34,6 +36,22 @@ func ProcessImage(srcPath string, targetPath string, format string, quality int)
 		return fmt.Errorf("failed to load image: %w", err)
 	}
 	defer img.Close()
+
+	// Downscale-only resize before encoding: shrink the longest edge to
+	// maxEdge with Lanczos3. Images already smaller than the preset are
+	// left untouched.
+	if maxEdge > 0 {
+		longest := img.Width()
+		if img.Height() > longest {
+			longest = img.Height()
+		}
+		if longest > maxEdge {
+			scale := float64(maxEdge) / float64(longest)
+			if err := img.Resize(scale, vips.KernelLanczos3); err != nil {
+				return fmt.Errorf("failed to resize image: %w", err)
+			}
+		}
+	}
 
 	width := img.Width()
 	height := img.Height()
