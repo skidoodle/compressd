@@ -40,7 +40,7 @@ Usage: compressd [OPTIONS] <TARGET_DIRECTORY>
 
 OPTIONS:
   -j, --jobs <int>      Number of parallel processing tasks (default: 12)
-  -f, --format <str>    Output format: webp or avif (default: "webp")
+  -f, --format <str>    Output format: webp, avif, jxl, jpeg, png or tiff (default: "webp")
   -q, --quality <int>   Image quality [1-100] (default: 75)
   -r, --resize <name>   Downscale so the longest edge fits a preset: small (1280), medium (1920), large (2560), xlarge (3840)
   -e, --extension       Rename the file extension to match the output format
@@ -48,3 +48,23 @@ OPTIONS:
   -v, --verbose         Enable detailed logging
   -s, --silent          Suppress progress bar and non-essential output (for cron/logging)
       --version         Print version information
+
+FORMATS
+=======
+
+Lossy formats (affected by -q):
+
+  webp   The best all-rounder and the default. Supported everywhere.
+  avif   Smallest files, but slower to encode.
+  jxl    Often beats AVIF on size and encodes faster. Ideal for archival
+         storage, though browser support is still limited.
+  jpeg   A universal compatibility target, e.g. for converting HEIC photos.
+
+Lossless formats (-q is ignored):
+
+  png    Pixel-perfect output. Converting photos to PNG will increase
+         file sizes.
+  tiff   The print, scanning and archival standard.
+
+`--format jpg` and `--format tif` are accepted as aliases for `jpeg` and
+`tiff`.

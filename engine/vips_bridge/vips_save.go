@@ -20,10 +20,25 @@ import (
 // concurrent saves don't overwrite each other's error messages.
 var vipsMu sync.Mutex
 
+// qualityFormats lists the savers that accept a Q option in the 0-100 range.
+// Other savers use different ranges (e.g. pngsave maps Q to a 0-9 compression
+// level) and reject out-of-range values, so no option string is appended
+// when saving to those formats.
+var qualityFormats = map[string]bool{
+	"webp": true,
+	"avif": true,
+	"jpeg": true,
+	"jxl":  true,
+	"tiff": true,
+}
+
 // SaveToVipsFile writes the image directly to disk. This is much more memory
 // efficient and handles some AVIF builds where buffer exports are broken.
-func SaveToVipsFile(img *vips.ImageRef, tmpPath string, quality int) error {
-	vipsPath := fmt.Sprintf("%s[Q=%d]", tmpPath, quality)
+func SaveToVipsFile(img *vips.ImageRef, tmpPath string, format string, quality int) error {
+	vipsPath := tmpPath
+	if qualityFormats[format] {
+		vipsPath = fmt.Sprintf("%s[Q=%d]", tmpPath, quality)
+	}
 	cPath := C.CString(vipsPath)
 	defer C.free(unsafe.Pointer(cPath))
 

@@ -40,7 +40,11 @@ func main() {
 	if err != nil {
 		logger.LogFatal("", fmt.Sprintf("failed to initialize cache store: %v", err))
 	}
-	defer store.Close()
+	defer func() {
+		if err := store.Close(); err != nil {
+			logger.LogWarn("", fmt.Sprintf("failed to close cache store: %v", err))
+		}
+	}()
 
 	// Clean up any temporary files left over from previous interrupted runs.
 	if err := sanitizeDir(cfg.TargetDir); err != nil {
@@ -54,11 +58,31 @@ func main() {
 	defer engine.Shutdown()
 
 	support := engine.GetSupport()
-	if cfg.Format == "avif" && !support.AvifSave {
-		logger.LogFatal("", "AVIF output support is not enabled in the current libvips build. Please install libheif/libavif and rebuild, or use --format webp.")
-	}
-	if cfg.Format == "webp" && !support.WebpSave {
-		logger.LogFatal("", "WebP output support is not enabled in the current libvips build. Please install libwebp and rebuild.")
+	switch cfg.Format {
+	case "webp":
+		if !support.WebpSave {
+			logger.LogFatal("", "WebP output support is not enabled in the current libvips build. Please install libwebp and rebuild.")
+		}
+	case "avif":
+		if !support.AvifSave {
+			logger.LogFatal("", "AVIF output support is not enabled in the current libvips build. Please install libheif/libavif and rebuild, or use --format webp.")
+		}
+	case "jxl":
+		if !support.JxlSave {
+			logger.LogFatal("", "JPEG XL output support is not enabled in the current libvips build. Please install libjxl and rebuild, or use --format webp.")
+		}
+	case "jpeg":
+		if !support.JpegSave {
+			logger.LogFatal("", "JPEG output support is not enabled in the current libvips build. Please install libjpeg and rebuild.")
+		}
+	case "png":
+		if !support.PngSave {
+			logger.LogFatal("", "PNG output support is not enabled in the current libvips build. Please rebuild libvips with PNG support.")
+		}
+	case "tiff":
+		if !support.TiffSave {
+			logger.LogFatal("", "TIFF output support is not enabled in the current libvips build. Please rebuild libvips with TIFF support.")
+		}
 	}
 
 	// Pre-scan to count files so we can provide an accurate progress bar.
@@ -127,6 +151,12 @@ func isImage(path string, support engine.Support) bool {
 
 // sanitizeDir removes orphaned .tmp files that might have been left behind.
 func sanitizeDir(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if d != nil && d.IsDir() {
@@ -136,8 +166,17 @@ func sanitizeDir(dir string) error {
 		}
 		if !d.IsDir() {
 			name := d.Name()
-			if strings.HasSuffix(name, ".tmp.webp") || strings.HasSuffix(name, ".tmp.avif") {
-				if err := os.Remove(path); err != nil {
+			if strings.HasSuffix(name, ".tmp.webp") || strings.HasSuffix(name, ".tmp.avif") ||
+				strings.HasSuffix(name, ".tmp.jxl") || strings.HasSuffix(name, ".tmp.jpeg") ||
+				strings.HasSuffix(name, ".tmp.png") || strings.HasSuffix(name, ".tmp.tiff") {
+				// Use the root-scoped handle so symlinks cannot trick us
+				// into removing files outside of the target directory.
+				rel, relErr := filepath.Rel(dir, path)
+				if relErr != nil {
+					logger.LogWarn(path, fmt.Sprintf("failed to resolve temp file path: %v", relErr))
+					return nil
+				}
+				if err := root.Remove(rel); err != nil {
 					logger.LogWarn(path, fmt.Sprintf("failed to prune legacy temp file: %v", err))
 				} else {
 					logger.LogInfo(path, "pruned legacy temp file")

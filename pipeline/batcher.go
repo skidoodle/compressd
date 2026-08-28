@@ -36,7 +36,9 @@ func (p *Pipeline) batcher(dber PebbleWriter) {
 		if err := batch.Commit(pebble.Sync); err != nil {
 			p.logError("", fmt.Errorf("database batch write error: %v", err))
 		}
-		batch.Close()
+		if err := batch.Close(); err != nil {
+			p.logError("", fmt.Errorf("database batch close error: %v", err))
+		}
 		updates = updates[:0]
 	}
 

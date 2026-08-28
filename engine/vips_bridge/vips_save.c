@@ -1,4 +1,5 @@
 #include "vips_save.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,7 +29,20 @@ int vips_has_loader(const char *name) {
   if (strcmp(name, "webp") == 0) {
     return vips_type_find("VipsForeignLoad", "webpload") != 0;
   }
-  return vips_type_find("VipsForeignLoad", name) != 0;
+
+  char nickname[64];
+  if (snprintf(nickname, sizeof(nickname), "%sload", name) < 0) {
+    return 0;
+  }
+  if (vips_type_find("VipsForeignLoad", nickname) != 0) {
+    return 1;
+  }
+
+  char filename[64];
+  if (snprintf(filename, sizeof(filename), "test.%s", name) < 0) {
+    return 0;
+  }
+  return vips_foreign_find_load(filename) != NULL;
 }
 
 int vips_has_saver(const char *name) {
@@ -46,7 +60,20 @@ int vips_has_saver(const char *name) {
     const char *saver = vips_foreign_find_save("test.webp");
     return saver != NULL;
   }
-  return vips_type_find("VipsForeignSave", name) != 0;
+
+  char nickname[64];
+  if (snprintf(nickname, sizeof(nickname), "%ssave", name) < 0) {
+    return 0;
+  }
+  if (vips_type_find("VipsForeignSave", nickname) != 0) {
+    return 1;
+  }
+
+  char filename[64];
+  if (snprintf(filename, sizeof(filename), "test.%s", name) < 0) {
+    return 0;
+  }
+  return vips_foreign_find_save(filename) != NULL;
 }
 
 void vips_setenv(const char *name, const char *value) {

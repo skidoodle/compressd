@@ -21,6 +21,8 @@ func ProcessImage(srcPath string, targetPath string, format string, quality int,
 	}
 	expectedSize := fi.Size()
 
+	// #nosec G304 -- processing user-supplied image paths from the target
+	// directory scan is the entire purpose of this tool.
 	buf, err := os.ReadFile(srcPath)
 	if err != nil {
 		return fmt.Errorf("failed to read source file: %w", err)
@@ -70,6 +72,13 @@ func ProcessImage(srcPath string, targetPath string, format string, quality int,
 		if width > 65535 || height > 65535 {
 			return fmt.Errorf("dimensions (%dx%d) exceed maximum AVIF limit of 65535px", width, height)
 		}
+	case "jpeg":
+		// The JPEG specification caps images at 65535px.
+		if width > 65535 || height > 65535 {
+			return fmt.Errorf("dimensions (%dx%d) exceed maximum JPEG limit of 65535px", width, height)
+		}
+	case "jxl", "png", "tiff":
+		// These formats have no practical dimension limit.
 	default:
 		return fmt.Errorf("unsupported format: %s", format)
 	}
@@ -79,7 +88,7 @@ func ProcessImage(srcPath string, targetPath string, format string, quality int,
 
 	// Use our C bridge to save the file. This avoids bringing the heavy image data
 	// into the Go heap and works around some AVIF buffer export bugs in libvips.
-	if err := vips_bridge.SaveToVipsFile(img, tmpPath, quality); err != nil {
+	if err := vips_bridge.SaveToVipsFile(img, tmpPath, format, quality); err != nil {
 		_ = os.Remove(tmpPath)
 		return err
 	}

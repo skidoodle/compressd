@@ -51,7 +51,7 @@ func parseFlags() (*Config, error) {
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: compressd [OPTIONS] <TARGET_DIRECTORY>\n\nOPTIONS:\n")
 		fmt.Fprintf(os.Stderr, "  -j, --jobs <int>       Number of parallel processing tasks (default: %d)\n", runtime.NumCPU())
-		fmt.Fprintf(os.Stderr, "  -f, --format <str>     Output format: webp or avif (default: \"webp\")\n")
+		fmt.Fprintf(os.Stderr, "  -f, --format <str>     Output format: webp, avif, jxl, jpeg, png or tiff (default: \"webp\")\n")
 		fmt.Fprintf(os.Stderr, "  -q, --quality <int>    Image quality [1-100] (default: 75)\n")
 		fmt.Fprintf(os.Stderr, "  -r, --resize <preset>  Max edge preset: small (1280), medium (1920), large (2560), xlarge (3840)\n")
 		fmt.Fprintf(os.Stderr, "  -e, --extension        Rename the file extension to match the output format\n")
@@ -107,14 +107,23 @@ func parseFlags() (*Config, error) {
 		cfg.Jobs = runtime.NumCPU()
 	}
 
-	// Validate output format.
+	// Validate output format, normalizing accepted aliases.
 	if fFlag != "webp" {
 		cfg.Format = fFlag
 	} else {
 		cfg.Format = formatFlag
 	}
-	if cfg.Format != "webp" && cfg.Format != "avif" {
-		return nil, fmt.Errorf("invalid format: %s (must be webp or avif)", cfg.Format)
+	cfg.Format = strings.ToLower(cfg.Format)
+	switch cfg.Format {
+	case "jpg":
+		cfg.Format = "jpeg"
+	case "tif":
+		cfg.Format = "tiff"
+	}
+	switch cfg.Format {
+	case "webp", "avif", "jxl", "jpeg", "png", "tiff":
+	default:
+		return nil, fmt.Errorf("invalid format: %s (must be webp, avif, jxl, jpeg, png or tiff)", cfg.Format)
 	}
 
 	// Validate quality range.
@@ -125,6 +134,9 @@ func parseFlags() (*Config, error) {
 	}
 	if cfg.Quality < 1 || cfg.Quality > 100 {
 		return nil, fmt.Errorf("invalid quality: %d (must be [1-100])", cfg.Quality)
+	}
+	if cfg.Quality != 75 && (cfg.Format == "png" || cfg.Format == "tiff") {
+		fmt.Fprintln(os.Stderr, "compressd: warning: quality is ignored for lossless formats (png, tiff)")
 	}
 
 	cfg.Extension = eFlag || extensionFlag

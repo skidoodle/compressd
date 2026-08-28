@@ -49,7 +49,7 @@ func (s *Store) Get(key []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer closer.Close()
+	defer func() { _ = closer.Close() }()
 	buf := make([]byte, len(val))
 	copy(buf, val)
 	return buf, nil

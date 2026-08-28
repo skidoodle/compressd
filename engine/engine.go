@@ -12,12 +12,12 @@ import (
 // fight with the Go scheduler for thread control.
 func Init(verbose bool) error {
 	// Disable mmap to avoid issues with unstable filesystems.
-	os.Setenv("VIPS_DISCARD_MMAP", "1")
+	_ = os.Setenv("VIPS_DISCARD_MMAP", "1")
 
 	// Set debug flags.
 	if verbose {
-		os.Setenv("G_MESSAGES_DEBUG", "all")
-		os.Setenv("VIPS_DEBUG", "1")
+		_ = os.Setenv("G_MESSAGES_DEBUG", "all")
+		_ = os.Setenv("VIPS_DEBUG", "1")
 		vips_bridge.SetEnv("G_MESSAGES_DEBUG", "all")
 		vips_bridge.SetEnv("VIPS_DEBUG", "1")
 		vips.LoggingSettings(nil, vips.LogLevelInfo)
@@ -44,6 +44,10 @@ type Support struct {
 	WebpSave bool
 	AvifLoad bool
 	AvifSave bool
+	JxlSave  bool
+	JpegSave bool
+	PngSave  bool
+	TiffSave bool
 }
 
 // GetSupport queries libvips for runtime format support.
@@ -53,6 +57,10 @@ func GetSupport() Support {
 		WebpSave: vips_bridge.HasSaver("webp"),
 		AvifLoad: vips_bridge.HasLoader("avif"),
 		AvifSave: vips_bridge.HasSaver("avif"),
+		JxlSave:  vips_bridge.HasSaver("jxl"),
+		JpegSave: vips_bridge.HasSaver("jpeg"),
+		PngSave:  vips_bridge.HasSaver("png"),
+		TiffSave: vips_bridge.HasSaver("tiff"),
 	}
 }
 

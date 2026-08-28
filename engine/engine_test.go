@@ -110,10 +110,10 @@ func TestProcessImageResize(t *testing.T) {
 		t.Fatalf("failed to create test PNG: %v", err)
 	}
 	if err := png.Encode(f, src); err != nil {
-		f.Close()
+		_ = f.Close()
 		t.Fatalf("failed to encode test PNG: %v", err)
 	}
-	f.Close()
+	_ = f.Close()
 
 	tempFile3 := filepath.Join(tempDir, "small.png")
 	if err := os.WriteFile(tempFile3, mustPNG(t, image.NewRGBA(image.Rect(0, 0, 10, 4))), 0644); err != nil {
@@ -145,6 +145,72 @@ func TestProcessImageResize(t *testing.T) {
 	}
 	if w != 10 || h != 4 {
 		t.Errorf("expected untouched dimensions 10x4, got %dx%d", w, h)
+	}
+}
+
+func TestProcessImageOutputFormats(t *testing.T) {
+	ensureEngine(t)
+	support := GetSupport()
+
+	// Build a small opaque source image.
+	src := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for y := range 16 {
+		for x := range 16 {
+			src.Set(x, y, color.RGBA{R: uint8(x * 16), G: uint8(y * 16), B: 64, A: 255})
+		}
+	}
+
+	tempDir := t.TempDir()
+	srcFile := filepath.Join(tempDir, "src.png")
+	f, err := os.Create(srcFile)
+	if err != nil {
+		t.Fatalf("failed to create source image: %v", err)
+	}
+	if err := png.Encode(f, src); err != nil {
+		_ = f.Close()
+		t.Fatalf("failed to encode source image: %v", err)
+	}
+	_ = f.Close()
+
+	formats := []struct {
+		name      string
+		supported bool
+	}{
+		{"webp", support.WebpSave},
+		{"avif", support.AvifSave},
+		{"jpeg", support.JpegSave},
+		{"png", support.PngSave},
+		{"tiff", support.TiffSave},
+		{"jxl", support.JxlSave},
+	}
+
+	for _, format := range formats {
+		t.Run(format.name, func(t *testing.T) {
+			if !format.supported {
+				t.Skipf("skipping %s because it is not supported in this build", format.name)
+			}
+
+			outFile := filepath.Join(t.TempDir(), "out."+format.name)
+			if err := ProcessImage(srcFile, outFile, format.name, 75, 0); err != nil {
+				t.Fatalf("ProcessImage %s failed: %v", format.name, err)
+			}
+
+			fi, err := os.Stat(outFile)
+			if err != nil {
+				t.Fatalf("failed to stat %s output: %v", format.name, err)
+			}
+			if fi.Size() == 0 {
+				t.Errorf("%s output is empty", format.name)
+			}
+
+			w, h, err := loadDimensions(outFile)
+			if err != nil {
+				t.Fatalf("failed to load %s output: %v", format.name, err)
+			}
+			if w != 16 || h != 16 {
+				t.Errorf("expected dimensions 16x16, got %dx%d", w, h)
+			}
+		})
 	}
 }
 

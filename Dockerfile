@@ -1,7 +1,7 @@
 FROM debian:trixie-slim AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
-ENV GO_VERSION=1.26.4
+ENV GO_VERSION=1.27.0
 ARG VERSION=dev
 
 RUN apt-get update && apt-get install -y \
