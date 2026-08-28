@@ -14,6 +14,7 @@ WizardStyle=modern dynamic windows11 includetitlebar
 
 [Files]
 Source: "dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "dist\vips-modules-8.18\*"; DestDir: "{app}\vips-modules-8.18"; Flags: ignoreversion
 
 [Registry]
 Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Check: NeedsAddPath(ExpandConstant('{app}'))

@@ -112,12 +112,18 @@ jobs:
           copy compressd.exe dist\
           copy "$env:VIPS_DIR\bin\*.dll" dist\
 
-          $vipsShortVersion = ($vipsVersion -split '\.')[0..1] -join '.'
-          $modulesDir = "$env:VIPS_DIR\lib\vips-modules-$vipsShortVersion"
+          $modulesDir = Get-ChildItem -Path "$env:VIPS_DIR\bin", "$env:VIPS_DIR\lib" `
+            -Directory -Filter "vips-modules-*" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
 
-          if (Test-Path $modulesDir) {
-            New-Item -ItemType Directory -Force dist\lib
-            Copy-Item -Recurse $modulesDir dist\lib\
+          if ($modulesDir) {
+            New-Item -ItemType Directory -Force dist | Out-Null
+            Copy-Item -Recurse -Force $modulesDir.FullName "dist\$($modulesDir.Name)"
+            New-Item -ItemType Directory -Force dist\lib | Out-Null
+            Copy-Item -Recurse -Force $modulesDir.FullName "dist\lib\$($modulesDir.Name)"
+          }
+          else {
+            throw "No vips-modules-* directory found in $env:VIPS_DIR; refusing to ship a release without libvips format modules (JXL)."
           }
 
           (Get-Content compressd.iss) -replace 'AppVersion=1.0.0', "AppVersion=$($env:GITHUB_REF_NAME.TrimStart('v'))" | Set-Content compressd.iss
